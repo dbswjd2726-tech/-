@@ -1,0 +1,457 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>딱정벌레 자연선택 시뮬레이션</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Gowun+Batang:wght@400;700&family=Noto+Sans+KR:wght@400;500;700;900&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --soil-light-1:#cbab6f;
+    --soil-light-2:#b6905a;
+    --soil-dark-1:#211a15;
+    --soil-dark-2:#140f0c;
+    --ember:#d9541f;
+    --ember-soft:#f0a26b;
+    --paper:#f6efe2;
+    --ink:#241c14;
+    --ink-soft:#6b5d4a;
+    --line:#d8c8a8;
+    --beetle-light:#e8cf9a;
+    --beetle-dark:#241a12;
+    --good:#4c7a4f;
+    --bg-transition:1.4s;
+  }
+  *{box-sizing:border-box;}
+  body{
+    margin:0;
+    font-family:'Noto Sans KR',sans-serif;
+    background:var(--paper);
+    color:var(--ink);
+  }
+  .wrap{max-width:920px;margin:0 auto;padding:28px 20px 60px;}
+  header{margin-bottom:22px;}
+  .eyebrow{
+    font-size:12px;letter-spacing:.18em;font-weight:700;color:var(--ember);
+    text-transform:uppercase;margin-bottom:6px;
+  }
+  h1{
+    font-family:'Gowun Batang',serif;
+    font-size:clamp(24px,4vw,34px);
+    margin:0 0 6px;
+    line-height:1.3;
+  }
+  .sub{color:var(--ink-soft);font-size:14.5px;line-height:1.6;}
+
+  .stage{
+    position:relative;
+    border-radius:18px;
+    overflow:hidden;
+    border:1px solid var(--line);
+    box-shadow:0 12px 30px rgba(36,28,20,.12);
+    background:linear-gradient(160deg,var(--soil-light-1),var(--soil-light-2));
+    transition:background var(--bg-transition) ease;
+  }
+  .stage.burned{
+    background:linear-gradient(160deg,var(--soil-dark-1),var(--soil-dark-2));
+  }
+  .stage-top{
+    display:flex;justify-content:space-between;align-items:center;
+    padding:12px 16px;
+    font-size:12.5px;font-weight:700;color:#fff;
+    letter-spacing:.04em;
+    background:rgba(0,0,0,.18);
+  }
+  .gen-badge{
+    background:rgba(255,255,255,.16);
+    padding:4px 10px;border-radius:999px;
+  }
+  #canvasHolder{position:relative;height:340px;}
+  canvas{display:block;width:100%;height:100%;}
+
+  .fire-flash{
+    position:absolute;inset:0;
+    background:radial-gradient(circle at 50% 30%, rgba(217,84,31,.55), rgba(20,15,12,0) 70%);
+    opacity:0;pointer-events:none;
+    transition:opacity .5s ease;
+  }
+  .fire-flash.show{opacity:1;}
+
+  .caption{
+    padding:10px 16px 14px;
+    font-size:12.5px;color:#fff;opacity:.85;
+    background:rgba(0,0,0,.18);
+  }
+
+  .controls{
+    display:flex;flex-wrap:wrap;gap:10px;margin:16px 0 26px;
+  }
+  button{
+    font-family:'Noto Sans KR',sans-serif;
+    font-weight:700;font-size:14px;
+    padding:11px 18px;border-radius:10px;border:none;cursor:pointer;
+    transition:transform .12s ease, filter .12s ease;
+  }
+  button:active{transform:translateY(1px);}
+  button:disabled{opacity:.4;cursor:not-allowed;}
+  .btn-fire{background:var(--ember);color:#fff;}
+  .btn-fire:hover:not(:disabled){filter:brightness(1.08);}
+  .btn-next{background:var(--ink);color:#fff;}
+  .btn-next:hover:not(:disabled){filter:brightness(1.2);}
+  .btn-reset{background:transparent;color:var(--ink-soft);border:1px solid var(--line);}
+  .btn-reset:hover{background:#efe6d3;}
+
+  .legend{display:flex;gap:18px;align-items:center;font-size:13px;color:var(--ink-soft);margin-left:4px;}
+  .dot{width:12px;height:12px;border-radius:50%;display:inline-block;margin-right:6px;vertical-align:-1px;border:1px solid rgba(0,0,0,.25);}
+
+  .panels{display:grid;grid-template-columns:1.1fr 1fr;gap:18px;margin-top:6px;}
+  @media (max-width:680px){.panels{grid-template-columns:1fr;}}
+  .panel{
+    background:#fff;border:1px solid var(--line);border-radius:14px;padding:16px 18px;
+  }
+  .panel h2{
+    font-family:'Gowun Batang',serif;font-size:16px;margin:0 0 12px;
+  }
+  .bar-row{display:flex;align-items:center;gap:10px;margin-bottom:10px;font-size:13px;}
+  .bar-label{width:78px;flex-shrink:0;color:var(--ink-soft);}
+  .bar-track{flex:1;height:14px;background:#efe6d3;border-radius:8px;overflow:hidden;}
+  .bar-fill{height:100%;border-radius:8px;transition:width .5s ease;}
+  .bar-fill.light{background:var(--beetle-light);border:1px solid #c9ab6f;}
+  .bar-fill.dark{background:var(--beetle-dark);}
+  .bar-pct{width:40px;text-align:right;font-weight:700;}
+
+  #trend{width:100%;height:120px;display:block;}
+
+  .log{
+    margin-top:18px;background:#efe6d3;border-radius:12px;padding:14px 16px;
+    font-size:13px;line-height:1.7;color:var(--ink);
+    min-height:52px;
+  }
+  .log b{color:var(--ember);}
+
+  .worksheet{
+    margin-top:26px;border-top:2px dashed var(--line);padding-top:20px;
+  }
+  .worksheet h2{
+    font-family:'Gowun Batang',serif;font-size:18px;margin:0 0 10px;
+  }
+  .qlist{padding-left:0;list-style:none;}
+  .qlist li{
+    margin-bottom:12px;padding:12px 14px;background:#fff;
+    border:1px solid var(--line);border-radius:10px;font-size:14px;line-height:1.6;
+  }
+  .qlist li b{color:var(--ember);margin-right:6px;}
+  textarea{
+    width:100%;margin-top:8px;border:1px solid var(--line);border-radius:8px;
+    font-family:inherit;font-size:13.5px;padding:8px 10px;resize:vertical;
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="eyebrow">가상 탐구 · 변이와 자연선택</div>
+    <h1>산불이 휩쓸고 간 숲, 딱정벌레 집단은 어떻게 달라질까?</h1>
+    <p class="sub">토양이 밝은 색일 때와 산불로 검게 탄 뒤, 몸 색깔이 다양한 딱정벌레 집단에 어떤 변화가 나타나는지 여러 세대에 걸쳐 관찰해 봅시다. 새(포식자)는 배경과 대비되어 눈에 잘 띄는 딱정벌레를 더 많이 잡아먹습니다.</p>
+  </header>
+
+  <div class="stage" id="stage">
+    <div class="stage-top">
+      <span>🪲 딱정벌레 집단 40마리</span>
+      <span class="gen-badge" id="genBadge">0세대 (산불 이전)</span>
+    </div>
+    <div id="canvasHolder">
+      <canvas id="beetleCanvas"></canvas>
+      <div class="fire-flash" id="fireFlash"></div>
+    </div>
+    <div class="caption" id="stageCaption">토양이 밝은 색일 때는 몸 색깔이 밝은 딱정벌레가 눈에 잘 띄지 않아 살아남기 유리해요.</div>
+  </div>
+
+  <div class="controls">
+    <button class="btn-fire" id="fireBtn">🔥 산불 발생시키기</button>
+    <button class="btn-next" id="nextBtn">다음 세대로 →</button>
+    <button class="btn-reset" id="resetBtn">처음부터 다시</button>
+    <span class="legend"><span class="dot" style="background:var(--beetle-light)"></span>밝은 몸 색깔
+      <span class="dot" style="background:var(--beetle-dark)"></span>어두운 몸 색깔</span>
+  </div>
+
+  <div class="log" id="log">▶ 버튼을 눌러 관찰을 시작해 보세요. 아직 산불이 나기 전, 토양은 밝은 색입니다.</div>
+
+  <div class="panels">
+    <div class="panel">
+      <h2>이번 세대의 개체수 비율</h2>
+      <div class="bar-row">
+        <span class="bar-label">밝은 개체</span>
+        <div class="bar-track"><div class="bar-fill light" id="barLight" style="width:50%"></div></div>
+        <span class="bar-pct" id="pctLight">50%</span>
+      </div>
+      <div class="bar-row">
+        <span class="bar-label">어두운 개체</span>
+        <div class="bar-track"><div class="bar-fill dark" id="barDark" style="width:50%"></div></div>
+        <span class="bar-pct" id="pctDark">50%</span>
+      </div>
+    </div>
+    <div class="panel">
+      <h2>세대별 변화 추이</h2>
+      <canvas id="trend"></canvas>
+    </div>
+  </div>
+
+  <div class="worksheet">
+    <h2>📝 관찰 기록지</h2>
+    <ul class="qlist">
+      <li><b>Q1.</b> 산불이 나기 전, 딱정벌레의 몸 색깔이 다양하게 나타나는 것은 무엇을 의미하나요?
+        <textarea rows="2" placeholder="여기에 생각을 적어 보세요"></textarea>
+      </li>
+      <li><b>Q2.</b> 산불이 난 뒤 여러 세대가 지나면서 어떤 몸 색깔의 딱정벌레 비율이 증가했나요? 그 까닭을 자연선택으로 설명해 보세요.
+        <textarea rows="3" placeholder="여기에 생각을 적어 보세요"></textarea>
+      </li>
+      <li><b>Q3.</b> 만약 몇 세대 뒤 숲에 다시 나무가 자라 토양이 원래의 밝은 색으로 돌아온다면, 딱정벌레 집단은 어떻게 변화할지 예측해 보세요.
+        <textarea rows="2" placeholder="여기에 생각을 적어 보세요"></textarea>
+      </li>
+    </ul>
+  </div>
+</div>
+
+<script>
+(function(){
+  const POP = 40;
+  const RADIUS = 7;
+  let beetles = [];
+  let generation = 0;
+  let soilValue = 0; // 0 = light soil, 1 = burned soil
+  let history = [];  // dark ratio per generation
+  let burned = false;
+  let animating = false;
+
+  const stage = document.getElementById('stage');
+  const canvas = document.getElementById('beetleCanvas');
+  const ctx = canvas.getContext('2d');
+  const trend = document.getElementById('trend');
+  const tctx = trend.getContext('2d');
+  const fireFlash = document.getElementById('fireFlash');
+  const genBadge = document.getElementById('genBadge');
+  const stageCaption = document.getElementById('stageCaption');
+  const logEl = document.getElementById('log');
+  const fireBtn = document.getElementById('fireBtn');
+  const nextBtn = document.getElementById('nextBtn');
+  const resetBtn = document.getElementById('resetBtn');
+  const barLight = document.getElementById('barLight');
+  const barDark = document.getElementById('barDark');
+  const pctLight = document.getElementById('pctLight');
+  const pctDark = document.getElementById('pctDark');
+
+  function resizeCanvases(){
+    const holder = document.getElementById('canvasHolder');
+    canvas.width = holder.clientWidth;
+    canvas.height = holder.clientHeight;
+    trend.width = trend.clientWidth;
+    trend.height = 120;
+    draw();
+    drawTrend();
+  }
+
+  function colorFor(v){
+    // v: 0(light beetle) -> 1(dark beetle)
+    const c1 = [232,207,154]; // light
+    const c2 = [36,26,18];    // dark
+    const r = Math.round(c1[0]+(c2[0]-c1[0])*v);
+    const g = Math.round(c1[1]+(c2[1]-c1[1])*v);
+    const b = Math.round(c1[2]+(c2[2]-c1[2])*v);
+    return `rgb(${r},${g},${b})`;
+  }
+
+  function initBeetles(){
+    beetles = [];
+    for(let i=0;i<POP;i++){
+      beetles.push({
+        x: 40 + Math.random()*(1)*0, // placeholder, set below
+        y: 0,
+        color: Math.random(), // uniform 0..1 variation
+        alive:true
+      });
+    }
+    layoutBeetles();
+  }
+
+  function layoutBeetles(){
+    const w = canvas.width || 800, h = canvas.height || 340;
+    beetles.forEach(b=>{
+      b.x = RADIUS + Math.random()*(w-RADIUS*2);
+      b.y = RADIUS + Math.random()*(h-RADIUS*2);
+    });
+  }
+
+  function draw(){
+    const w = canvas.width, h = canvas.height;
+    ctx.clearRect(0,0,w,h);
+    beetles.forEach(b=>{
+      if(!b.alive) return;
+      ctx.beginPath();
+      ctx.ellipse(b.x,b.y,RADIUS,RADIUS*0.78,0,0,Math.PI*2);
+      ctx.fillStyle = colorFor(b.color);
+      ctx.fill();
+      ctx.lineWidth = 1;
+      ctx.strokeStyle = 'rgba(0,0,0,.25)';
+      ctx.stroke();
+      // simple head
+      ctx.beginPath();
+      ctx.ellipse(b.x, b.y-RADIUS*0.85, RADIUS*0.42, RADIUS*0.36, 0,0,Math.PI*2);
+      ctx.fillStyle = colorFor(Math.min(1,b.color+0.08));
+      ctx.fill();
+    });
+  }
+
+  function drawTrend(){
+    const w = trend.width, h = trend.height;
+    tctx.clearRect(0,0,w,h);
+    tctx.strokeStyle = '#d8c8a8';
+    tctx.lineWidth = 1;
+    for(let i=0;i<=4;i++){
+      const y = 10 + (h-24)*i/4;
+      tctx.beginPath(); tctx.moveTo(30,y); tctx.lineTo(w-10,y); tctx.stroke();
+    }
+    tctx.fillStyle = '#6b5d4a';
+    tctx.font = '10px "Noto Sans KR"';
+    tctx.fillText('100%', 0, 14);
+    tctx.fillText('0%', 10, h-14);
+
+    if(history.length===0){
+      tctx.fillStyle = '#a8987c';
+      tctx.fillText('세대를 진행하면 그래프가 표시됩니다', 34, h/2);
+      return;
+    }
+    const stepX = history.length>1 ? (w-40)/(history.length-1) : 0;
+    tctx.beginPath();
+    history.forEach((v,i)=>{
+      const x = 30 + stepX*i;
+      const y = 10 + (h-24)*(1-v);
+      if(i===0) tctx.moveTo(x,y); else tctx.lineTo(x,y);
+    });
+    tctx.strokeStyle = '#241a12';
+    tctx.lineWidth = 2.5;
+    tctx.stroke();
+    history.forEach((v,i)=>{
+      const x = 30 + stepX*i;
+      const y = 10 + (h-24)*(1-v);
+      tctx.beginPath();
+      tctx.arc(x,y,3.2,0,Math.PI*2);
+      tctx.fillStyle = '#d9541f';
+      tctx.fill();
+    });
+  }
+
+  function updateBars(){
+    const alive = beetles.filter(b=>b.alive);
+    const dark = alive.filter(b=>b.color>=0.5).length;
+    const light = alive.length - dark;
+    const total = alive.length || 1;
+    const dPct = Math.round(dark/total*100);
+    const lPct = 100-dPct;
+    barLight.style.width = lPct+'%';
+    barDark.style.width = dPct+'%';
+    pctLight.textContent = lPct+'%';
+    pctDark.textContent = dPct+'%';
+  }
+
+  function log(msg){
+    logEl.innerHTML = msg;
+  }
+
+  function setStageBurned(state){
+    burned = state;
+    stage.classList.toggle('burned', state);
+    stageCaption.textContent = state
+      ? '토양이 검게 변하자, 몸 색깔이 어두운 딱정벌레는 눈에 잘 띄지 않아 살아남기 유리해졌어요.'
+      : '토양이 밝은 색일 때는 몸 색깔이 밝은 딱정벌레가 눈에 잘 띄지 않아 살아남기 유리해요.';
+  }
+
+  fireBtn.addEventListener('click', ()=>{
+    if(animating || burned) return;
+    setStageBurned(true);
+    soilValue = 1;
+    fireFlash.classList.add('show');
+    log('🔥 <b>산불이 발생했습니다!</b> 토양이 검게 변했어요. 이제 <b>다음 세대로 →</b> 버튼을 눌러 새(포식자)의 사냥을 관찰해 보세요.');
+    setTimeout(()=>fireFlash.classList.remove('show'), 900);
+    fireBtn.disabled = true;
+    genBadge.textContent = generation+'세대 (산불 이후)';
+  });
+
+  function nextGeneration(){
+    if(animating) return;
+    animating = true;
+    nextBtn.disabled = true;
+
+    const alive = beetles.filter(b=>b.alive);
+    // survival probability: closer to soilValue in color -> lower visibility -> higher survival
+    const targets = alive.map(b=>{
+      const contrast = Math.abs(b.color - soilValue); // 0 = well camouflaged
+      const surviveProb = 0.85 - contrast*0.7; // range roughly .15~.85
+      return {b, survive: Math.random() < surviveProb};
+    });
+
+    // mark for removal (visual swoop)
+    const doomed = targets.filter(t=>!t.survive).map(t=>t.b);
+    doomed.forEach(b=> b.alive = false);
+    draw();
+
+    setTimeout(()=>{
+      const survivors = beetles.filter(b=>b.alive);
+      const eaten = POP - survivors.length;
+
+      // repopulate to POP via reproduction with slight mutation
+      const newBeetles = survivors.map(b=>({...b}));
+      let idx = 0;
+      while(newBeetles.length < POP && survivors.length>0){
+        const parent = survivors[idx % survivors.length];
+        let child = parent.color + (Math.random()-0.5)*0.18;
+        child = Math.min(1, Math.max(0, child));
+        newBeetles.push({x:0,y:0,color:child,alive:true});
+        idx++;
+      }
+      beetles = newBeetles;
+      layoutBeetles();
+      generation++;
+      draw();
+
+      const dark = beetles.filter(b=>b.color>=0.5).length;
+      history.push(dark/beetles.length);
+      drawTrend();
+      updateBars();
+      genBadge.textContent = generation+'세대'+(burned?' (산불 이후)':' (산불 이전)');
+
+      const darkPct = Math.round(dark/beetles.length*100);
+      log(`🐦 새가 배경과 대비되어 눈에 띄는 딱정벌레 <b>${eaten}마리</b>를 잡아먹었습니다. 살아남은 개체들이 번식하여 다시 ${POP}마리가 되었어요. 현재 어두운 개체 비율 <b>${darkPct}%</b>.`);
+
+      animating = false;
+      nextBtn.disabled = false;
+    }, 650);
+  }
+
+  nextBtn.addEventListener('click', nextGeneration);
+
+  resetBtn.addEventListener('click', ()=>{
+    generation = 0;
+    soilValue = 0;
+    history = [];
+    burned = false;
+    fireBtn.disabled = false;
+    setStageBurned(false);
+    initBeetles();
+    draw();
+    drawTrend();
+    updateBars();
+    genBadge.textContent = '0세대 (산불 이전)';
+    log('▶ 처음부터 다시 시작합니다. 산불이 나기 전, 토양은 밝은 색입니다.');
+  });
+
+  window.addEventListener('resize', resizeCanvases);
+
+  initBeetles();
+  resizeCanvases();
+  updateBars();
+})();
+</script>
+</body>
+</html>
